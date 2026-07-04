@@ -1,0 +1,254 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{float}
+
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue}
+
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-1.2cm}Classificação de Imagens para Detecção de Violência com \\
+Redes Neurais Convolucionais LeNet-5: \\
+um Estudo Comparativo entre Agregação por Mediana e por Média}
+\author{Anderson Rodrigues dos Santos \\ \small CEFET-MG}
+\date{\small 3 de julho de 2026}
+
+\begin{document}
+
+\maketitle
+\vspace{-1.0cm}
+
+
+\section{Introdução}
+
+Sistemas de visão computacional têm sido explorados como ferramentas de apoio
+à triagem de conteúdo relacionado à violência de gênero, auxiliando (nunca
+substituindo) a análise humana especializada. Este trabalho tem como
+objetivo geral desenvolver e avaliar um classificador binário de imagens,
+baseado na arquitetura LeNet-5 \cite{lecun1998}, capaz de distinguir cenas de
+casais em contexto não violento de cenas de agressão física.
+
+Um ponto central deste estudo é metodológico: modelos treinados em bancos de
+dados pequenos podem apresentar alta variância de desempenho entre execuções
+independentes, de modo que reportar uma única execução pode ser enganoso.
+Por isso, o pipeline foi repetido múltiplas vezes e as métricas finais foram
+agregadas por duas estatísticas distintas — \textbf{mediana} e
+\textbf{média} — permitindo comparar o quanto cada uma delas representa o
+comportamento típico do modelo e o quanto são sensíveis a execuções
+atípicas (\textit{outliers}).
+
+\section{Metodologia}
+
+\subsection{Banco de dados e pré-processamento}
+
+O banco de dados é composto por 96 imagens da classe \emph{casal} (rótulo 0,
+não violência) e 108 imagens da classe \emph{violência} (rótulo 1), totalizando
+204 imagens — um banco de dados reduzido. Cada imagem é convertida para
+escala de cinza, suavizada com um filtro Gaussiano ($5\times5$) para redução
+de ruído, redimensionada para $32\times32$ pixels (padrão de entrada da
+LeNet-5) e normalizada para o intervalo $[0,1]$.
+
+\subsection{Divisão dos dados e \textit{data augmentation}}
+
+Em cada execução, o conjunto é dividido em treino (70\%), validação (15\%) e
+teste (15\%), de forma estratificada por classe e sem semente fixa, de modo
+que a composição dos três conjuntos varia a cada execução. O conjunto de
+treino é ampliado artificialmente por um fator $N=5$ por meio de
+\textit{data augmentation} (rotação, deslocamento, zoom, \textit{shear},
+espelhamento horizontal e variação de brilho), aplicado exclusivamente ao
+treino para evitar vazamento de dados (\textit{data leakage}).
+
+\subsection{Arquitetura}
+
+A rede segue a sequência clássica da LeNet-5 — duas camadas convolucionais
+(6 e 16 filtros $5\times5$, respectivamente) intercaladas com
+\textit{average pooling} $2\times2$, seguidas de duas camadas densas (120 e
+84 neurônios) e uma camada de saída \textit{softmax} com 2 neurônios. Em
+relação ao artigo original \cite{lecun1998}, foram feitas três adaptações:
+ativação \textit{tanh} combinada com \textit{Batch Normalization} após cada
+camada convolucional e densa; \textit{softmax} no lugar de RBF na saída; e
+\textit{Dropout} (0,3) nas camadas densas para reduzir sobreajuste.
+
+\subsection{Protocolo de treinamento e avaliação}
+
+O modelo é treinado com otimizador Adam ($\mathit{lr}=10^{-3}$), função de
+perda \textit{categorical crossentropy}, \textit{batch size} 32, por até 60
+épocas, com \textit{early stopping} monitorando a perda de validação
+(\textit{patience}~=~10 e restauração dos melhores pesos). O pipeline
+completo — divisão dos dados, aumento de dados, inicialização dos pesos e
+treinamento — foi repetido de forma independente $N_{\text{exec}}=5$ vezes.
+Ao final de cada execução, calculam-se no conjunto de teste: acurácia,
+precisão, \textit{recall}, F1-\textit{score}, curva ROC/AUC e matriz de
+confusão normalizada por classe real. As cinco execuções são então
+agregadas por \textbf{mediana} e por \textbf{média}, permitindo comparar as
+duas formas de resumo estatístico.
+
+\section{Resultados Experimentais}
+
+A Tabela~\ref{tab:resumo} apresenta o resumo estatístico das cinco execuções
+no conjunto de teste, comparando mediana e média para cada métrica, além do
+desvio-padrão, mínimo e máximo observados.
+
+\begin{table}[H]
+\centering
+\caption{Resumo estatístico das métricas de teste (5 execuções).}
+\label{tab:resumo}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Métrica} & \textbf{Mediana} & \textbf{Média} & \textbf{Desvio} & \textbf{Mín.} & \textbf{Máx.} \\
+\midrule
+Loss       & 0,2212 & 0,2145 & 0,0539 & 0,1396 & 0,2900 \\
+Acurácia   & 0,9355 & 0,9387 & 0,0210 & 0,9194 & 0,9677 \\
+Precisão   & 0,9412 & 0,9410 & 0,0327 & 0,8889 & 0,9697 \\
+Recall     & 0,9697 & 0,9455 & 0,0332 & 0,9091 & 0,9697 \\
+F1-\textit{score}   & 0,9375 & 0,9426 & 0,0195 & 0,9231 & 0,9697 \\
+AUC        & 0,9697 & 0,9691 & 0,0234 & 0,9352 & 0,9990 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Diferentemente de uma rodada exploratória anterior deste projeto — na qual
+uma das cinco execuções apresentou colapso de \textit{recall} (0,33),
+inflando o desvio-padrão e afastando a média da mediana em quase todas as
+métricas —, a rodada atual não apresenta execuções atípicas: o desvio-padrão
+máximo é de apenas 0,054 (loss) e a maior diferença entre mediana e média é
+de 2,4 pontos percentuais, no \textit{recall}. Isso indica maior estabilidade
+do modelo entre inicializações e divisões de dados nesta rodada específica.
+
+\subsection{Curvas de acurácia, \textit{loss} e ROC}
+
+A Figura~\ref{fig:acc_loss} compara as curvas agregadas de acurácia e
+\textit{loss} ao longo das épocas, calculadas com mediana e com média das
+cinco execuções (curvas finas: execuções individuais; curvas grossas:
+agregado). O comportamento das duas estatísticas é praticamente
+indistinguível, refletindo a baixa dispersão entre execuções.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+  \includegraphics[width=\linewidth]{resultados_multiplas_execucoes/grafico_accuracy_multiplas_execucoes.png}
+  \caption{Acurácia — mediana}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+  \includegraphics[width=\linewidth]{resultados_multiplas_execucoes/grafico_accuracy_multiplas_execucoes_media.png}
+  \caption{Acurácia — média}
+\end{subfigure}
+\caption{Curvas de acurácia (treino, validação e teste) agregadas por mediana e por média, entre as 5 execuções.}
+\label{fig:acc_loss}
+\end{figure}
+
+A Figura~\ref{fig:roc} apresenta a curva ROC agregada, com AUC mediano de
+0,970 e AUC médio de 0,969 — uma diferença de apenas 0,1 ponto percentual,
+consistente com a ausência de execuções atípicas nesta rodada.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+  \includegraphics[width=\linewidth]{resultados_multiplas_execucoes/curva_roc_multiplas_execucoes.png}
+  \caption{ROC — mediana}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+  \includegraphics[width=\linewidth]{resultados_multiplas_execucoes/curva_roc_multiplas_execucoes_media.png}
+  \caption{ROC — média}
+\end{subfigure}
+\caption{Curva ROC do conjunto de teste, agregada por mediana e por média, entre as 5 execuções.}
+\label{fig:roc}
+\end{figure}
+
+\subsection{Matriz de confusão}
+
+A Figura~\ref{fig:confusao} mostra as matrizes de confusão normalizadas por
+classe real, agregadas por mediana e por média. Ambas concordam quase
+totalmente: 93\% de acerto na classe \emph{casal} em ambas as agregações, e
+97\% (mediana) contra 95\% (média) de acerto na classe \emph{violência} —
+uma diferença de apenas 2 pontos percentuais, compatível com a diferença de
+\textit{recall} observada na Tabela~\ref{tab:resumo}.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+  \includegraphics[width=\linewidth]{resultados_multiplas_execucoes/matriz_confusao_mediana.png}
+  \caption{Matriz de confusão — mediana}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+  \includegraphics[width=\linewidth]{resultados_multiplas_execucoes/matriz_confusao_media.png}
+  \caption{Matriz de confusão — média}
+\end{subfigure}
+\caption{Matrizes de confusão normalizadas, agregadas por mediana e por média, entre as 5 execuções.}
+\label{fig:confusao}
+\end{figure}
+
+\section{Discussão: mediana vs. média como estatística de resumo}
+
+Os resultados desta rodada experimental mostram que, quando as execuções são
+homogêneas (baixo desvio-padrão), mediana e média convergem para valores
+praticamente idênticos, e a escolha entre elas tem pouco impacto prático na
+leitura dos resultados. Entretanto, a mediana permanece a estatística
+recomendada como resumo principal por dois motivos:
+
+\begin{enumerate}
+  \item \textbf{Robustez a execuções atípicas.} Em uma rodada exploratória
+  anterior deste mesmo projeto, uma execução isolada apresentou
+  \textit{recall} de apenas 0,33 (contra $\geq$0,67 nas demais), o que
+  reduziu a média de \textit{recall} para 0,764 enquanto a mediana
+  permaneceu em 0,939 — a mediana ignorou o valor atípico, enquanto a média
+  foi fortemente distorcida por ele. Como o número de execuções é pequeno
+  ($N=5$), cada execução individual tem peso considerável sobre a média.
+  \item \textbf{Interpretação como "caso típico".} A mediana representa o
+  valor central da distribuição empírica de execuções, sendo uma
+  aproximação mais fiel do desempenho esperado em uma execução "comum" do
+  pipeline, enquanto a média é uma medida de tendência central sensível à
+  magnitude dos desvios, não apenas à sua frequência.
+\end{enumerate}
+
+Por outro lado, o desvio-padrão e o par (mediana, média) são
+complementares: quando os dois valores coincidem, isso é evidência de
+estabilidade do modelo; quando divergem, sinaliza a presença de execuções
+atípicas que merecem investigação — como ocorreu na rodada anterior citada
+acima. Assim, recomenda-se reportar sempre as duas estatísticas lado a lado,
+como feito nas Figuras~\ref{fig:acc_loss}--\ref{fig:confusao} e na
+Tabela~\ref{tab:resumo}, em vez de reportar apenas uma delas isoladamente.
+
+\section{Considerações Finais}
+
+Este trabalho descreveu o desenvolvimento experimental de um classificador
+LeNet-5 para detecção de violência em imagens, avaliado por meio de cinco
+execuções independentes do pipeline completo. A comparação entre as
+métricas agregadas por mediana e por média mostrou concordância elevada
+nesta rodada (diferenças inferiores a 2,4 pontos percentuais em todas as
+métricas), o que indica estabilidade do modelo frente à inicialização de
+pesos e à divisão aleatória dos dados. Ainda assim, a mediana é recomendada
+como estatística de resumo principal, por sua robustez a execuções
+atípicas — fenômeno já observado neste projeto em rodadas anteriores. Como
+o banco de dados utilizado é reduzido (204 imagens), os resultados devem
+ser interpretados como exploratórios; trabalhos futuros devem ampliar e
+diversificar o banco de dados antes de qualquer uso que ultrapasse o
+contexto acadêmico.
+
+\begin{thebibliography}{9}
+\bibitem{lecun1998}
+LECUN, Y.; BOTTOU, L.; BENGIO, Y.; HAFFNER, P. Gradient-based learning
+applied to document recognition. \textit{Proceedings of the IEEE}, v.~86,
+n.~11, p.~2278--2324, 1998.
+
+\bibitem{d2l}
+D2L.AI. \textit{6.6. Redes Neurais Convolucionais (LeNet)}. Dive into Deep
+Learning, versão 0.17.1. Disponível em:
+\url{https://pt.d2l.ai/chapter_convolutional-neural-networks/lenet.html}.
+
+\end{thebibliography}
+
+\end{document}

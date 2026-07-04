@@ -1,0 +1,5 @@
+venv
+.venv
+resultados_multiplas_execucoes
+__pycache__
+resumo_expandido.synctex.gz
